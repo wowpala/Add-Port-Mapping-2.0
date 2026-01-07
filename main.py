@@ -127,6 +127,7 @@ def configure_pop(pop: Dict[str, Any], config: Dict[str, Any], logger: logging.L
         'vips_created': 0,
         'vips_failed': 0,
         'vipgrp_created': False,
+        'policy_updated': False,
         'errors': []
     }
 
@@ -176,6 +177,28 @@ def configure_pop(pop: Dict[str, Any], config: Dict[str, Any], logger: logging.L
             if response['success']:
                 logger.info(f"✅ VIP Group创建成功: {group_name}")
                 result['vipgrp_created'] = True
+
+                # 将VIP Group添加到防火墙策略
+                if 'firewall_policy_id' in pop:
+                    policy_id = pop['firewall_policy_id']
+                    logger.info(f"\n正在将VIP Group添加到防火墙策略: {policy_id}")
+
+                    policy_response = api.add_vipgrp_to_policy(policy_id, group_name)
+
+                    if policy_response['success']:
+                        if policy_response.get('already_exists'):
+                            logger.info(f"ℹ️  VIP Group已存在于策略{policy_id}中")
+                            result['policy_updated'] = 'already_exists'
+                        else:
+                            logger.info(f"✅ 防火墙策略{policy_id}更新成功")
+                            result['policy_updated'] = True
+                    else:
+                        logger.error(f"❌ 防火墙策略{policy_id}更新失败: {policy_response.get('error', 'Unknown error')}")
+                        result['policy_updated'] = False
+                        result['errors'].append(f"Policy {policy_id}: {policy_response.get('error', 'Unknown error')}")
+                else:
+                    logger.warning("⚠️  未配置firewall_policy_id,跳过防火墙策略更新")
+                    result['policy_updated'] = 'skipped'
             else:
                 logger.error(f"❌ VIP Group创建失败: {group_name} - {response.get('error', 'Unknown error')}")
                 result['errors'].append(f"VIP Group {group_name}: {response.get('error', 'Unknown error')}")
@@ -208,6 +231,17 @@ def print_summary(results: List[Dict[str, Any]], logger: logging.Logger):
         logger.info(f"  - VIP创建成功: {result['vips_created']}")
         logger.info(f"  - VIP创建失败: {result['vips_failed']}")
         logger.info(f"  - VIP Group创建: {'✅ 成功' if result['vipgrp_created'] else '❌ 失败'}")
+
+        # 防火墙策略更新状态
+        policy_status = result.get('policy_updated', False)
+        if policy_status == True:
+            logger.info(f"  - 防火墙策略更新: ✅ 成功")
+        elif policy_status == 'already_exists':
+            logger.info(f"  - 防火墙策略更新: ℹ️  已存在")
+        elif policy_status == 'skipped':
+            logger.info(f"  - 防火墙策略更新: ⚠️  跳过")
+        elif policy_status == False:
+            logger.info(f"  - 防火墙策略更新: ❌ 失败")
 
         if result['errors']:
             logger.info(f"  - 错误信息:")

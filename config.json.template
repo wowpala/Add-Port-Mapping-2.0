@@ -6,7 +6,8 @@
       "mappedip": "10.0.x.x",
       "admin_url": "https://y.y.y.y:10443/",
       "api_key": "your-api-key-here",
-      "vdom": "root"
+      "vdom": "root",
+      "firewall_policy_id": "3"
     },
     {
       "name": "Shanghai",
@@ -14,7 +15,8 @@
       "mappedip": "10.0.x.x",
       "admin_url": "https://y.y.y.y:10443/",
       "api_key": "your-api-key-here",
-      "vdom": "root"
+      "vdom": "root",
+      "firewall_policy_id": "3"
     },
     {
       "name": "Guangzhou",
@@ -22,7 +24,8 @@
       "mappedip": "10.0.x.x",
       "admin_url": "https://y.y.y.y:10443/",
       "api_key": "your-api-key-here",
-      "vdom": "root"
+      "vdom": "root",
+      "firewall_policy_id": "3"
     }
   ],
   "vip_group_name": "T1-SASE-services",
