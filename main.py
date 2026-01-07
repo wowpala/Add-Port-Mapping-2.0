@@ -141,7 +141,8 @@ def configure_pop(pop: Dict[str, Any], config: Dict[str, Any], logger: logging.L
         # 初始化VIP管理器
         vip_manager = VIPManager(
             tenant_prefix=config['tenant_prefix'],
-            extip=pop['extip']
+            extip=pop['extip'],
+            mappedip=pop['mappedip']
         )
 
         # 生成所有VIP配置

@@ -8,18 +8,18 @@ from typing import List, Dict, Any
 class VIPManager:
     """VIP配置管理器"""
 
-    def __init__(self, tenant_prefix: str, extip: str, mappedip_base: str = "10.0.7.5"):
+    def __init__(self, tenant_prefix: str, extip: str, mappedip: str):
         """
         初始化VIP管理器
 
         Args:
             tenant_prefix: 租户前缀 (例如: T1)
             extip: 外部IP地址
-            mappedip_base: 映射IP基地址
+            mappedip: 映射IP地址
         """
         self.tenant_prefix = tenant_prefix
         self.extip = extip
-        self.mappedip_base = mappedip_base
+        self.mappedip = mappedip
 
     def read_port_mappings(self, csv_file: str) -> List[Dict[str, Any]]:
         """
@@ -84,7 +84,7 @@ class VIPManager:
             "extip": self.extip,
             "mappedip": [
                 {
-                    "range": self.mappedip_base
+                    "range": self.mappedip
                 }
             ],
             "extintf": {
