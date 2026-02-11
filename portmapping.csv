@@ -1,7 +1,0 @@
-﻿Service Port,Protocol,External Port,Mapped Port
-IPsec VPN user IKE SAML authentication port,TCP,1096,1001
-Wireless controller control channel port,UDP,1111,5246
-Wireless controller data channel port,UDP,1112,5247
-IKE/IPsec traffic UDP port,UDP,1097,4500
-IKE/IPsec traffic TCP port,TCP,1097,4500
-SWG incoming HTTP port,TCP,1099,8080
