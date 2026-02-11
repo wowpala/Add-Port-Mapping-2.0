@@ -8,41 +8,44 @@ from typing import List, Dict, Any
 class VIPManager:
     """VIP配置管理器"""
 
-    def __init__(self, tenant_prefix: str, extip: str, mappedip: str):
+    def __init__(self, extip: str):
         """
         初始化VIP管理器
 
         Args:
-            tenant_prefix: 租户前缀 (例如: T1)
             extip: 外部IP地址
-            mappedip: 映射IP地址
         """
-        self.tenant_prefix = tenant_prefix
         self.extip = extip
-        self.mappedip = mappedip
+        self.tenant_prefix = None
+        self.mappedip = None
+        self.vip_group_name = None
+        self.port_mappings = []
 
-    def read_port_mappings(self, csv_file: str) -> List[Dict[str, Any]]:
+    def load_from_csv(self, csv_file: str, pop_name: str):
         """
-        读取端口映射CSV文件
+        从CSV文件加载租户参数和端口映射
 
         Args:
             csv_file: CSV文件路径
-
-        Returns:
-            端口映射列表
+            pop_name: POP名称，用于匹配对应的 Mapped IP 列
         """
-        mappings = []
+        mapped_ip_col = f"{pop_name} Mapped IP"
+
         with open(csv_file, 'r', encoding='utf-8-sig') as f:
             reader = csv.DictReader(f)
             for row in reader:
-                if row.get('Service Port'):  # 跳过空行
-                    mappings.append({
+                if row.get('Service Port'):
+                    if self.tenant_prefix is None:
+                        self.tenant_prefix = row['Tenant Prefix']
+                        self.mappedip = row[mapped_ip_col]
+                        self.vip_group_name = f"{self.tenant_prefix}-SASE-services"
+
+                    self.port_mappings.append({
                         'service': row['Service Port'],
                         'protocol': row['Protocol'].lower(),
                         'external_port': row['External Port'],
                         'mapped_port': row['Mapped Port']
                     })
-        return mappings
 
     def generate_vip_name(self, service: str) -> str:
         """
@@ -54,7 +57,6 @@ class VIPManager:
         Returns:
             VIP名称
         """
-        # 映射服务名称到VIP名称
         service_map = {
             'IPsec VPN user IKE SAML authentication port': 'IKE-SAML',
             'Wireless controller control channel port': 'FAP-control',
@@ -97,26 +99,21 @@ class VIPManager:
             "ipv6-mappedport": ""
         }
 
-    def generate_all_vip_configs(self, csv_file: str) -> List[Dict[str, Any]]:
+    def generate_all_vip_configs(self) -> List[Dict[str, Any]]:
         """
         生成所有VIP配置
-
-        Args:
-            csv_file: CSV文件路径
 
         Returns:
             VIP配置列表
         """
-        mappings = self.read_port_mappings(csv_file)
-        return [self.create_vip_config(m) for m in mappings]
+        return [self.create_vip_config(m) for m in self.port_mappings]
 
-    def create_vip_group_config(self, vip_names: List[str], group_name: str) -> Dict[str, Any]:
+    def create_vip_group_config(self, vip_names: List[str]) -> Dict[str, Any]:
         """
         创建VIP组配置
 
         Args:
             vip_names: VIP名称列表
-            group_name: VIP组名称
 
         Returns:
             VIP组配置字典
@@ -124,7 +121,7 @@ class VIPManager:
         import uuid
 
         return {
-            "name": group_name,
+            "name": self.vip_group_name,
             "uuid": str(uuid.uuid4()),
             "interface": {
                 "q_origin_key": "any"

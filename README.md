@@ -9,12 +9,12 @@
 ### 1. 安装依赖
 
 ```powershell
-pip install -r requirements.txt
+uv sync
 ```
 
 ### 2. 配置文件
 
-复制 `config.json.template` 为 `config.json`,填入真实信息:
+复制 `config.json.template` 为 `config.json`，填入 POP 基础设施信息:
 
 ```json
 {
@@ -22,25 +22,38 @@ pip install -r requirements.txt
     {
       "name": "Beijing",
       "extip": "外部IP",
-      "mappedip": "映射IP",
       "admin_url": "https://管理IP:端口/",
       "api_key": "API密钥",
       "vdom": "root",
       "firewall_policy_id": "策略ID"
     }
-  ],
-  "vip_group_name": "VIP组名称",
-  "tenant_prefix": "租户前缀"
+  ]
 }
 ```
 
-### 3. 运行程序
+### 3. 端口映射
 
-```powershell
-python main.py
+复制 `portmapping.csv.sample` 为 `portmapping.csv`，填入租户参数:
+
+- **Tenant Prefix**: 租户前缀（如 T1、T2），只需首行填写
+- **各 POP Mapped IP 列**: 对应 POP 的映射 IP，只需首行填写
+
+```csv
+Service Port,Protocol,External Port,Mapped Port,Tenant Prefix,Beijing Mapped IP,Shanghai Mapped IP,Guangzhou Mapped IP
+IPsec VPN user IKE SAML authentication port,TCP,1056,1001,T1,10.0.x.x,10.0.x.x,10.0.x.x
+Wireless controller control channel port,UDP,1071,5246,,,,
+...
 ```
 
-### 4. 选择POP
+VIP Group 名称由 `{Tenant Prefix}-SASE-services` 自动生成。
+
+### 4. 运行程序
+
+```powershell
+uv run python main.py
+```
+
+### 5. 选择POP
 
 ```
 1. Beijing         - x.x.x.x
@@ -54,16 +67,6 @@ python main.py
 - 单个: `1`
 - 多个: `1,2`
 - 全部: `4`
-
-### 5. 确认执行
-
-```
-📋 即将配置 2 个POP节点
-📋 每个POP将创建 6 个VIP和 1 个VIP Group
-📋 日志文件保存在 logs/ 目录
-
-按Enter键开始配置...
-```
 
 ### 6. 查看结果
 
@@ -88,7 +91,6 @@ POP: Beijing
 
 ## 注意事项
 
-⚠️ **重要**:
-- `config.json` 包含敏感信息,不要提交到Git
+- `config.json` 和 `portmapping.csv` 包含敏感信息，不要提交到Git
 - 首次使用建议在测试环境验证
 - 配置前备份FortiGate配置

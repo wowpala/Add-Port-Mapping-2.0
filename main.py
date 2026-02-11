@@ -105,13 +105,12 @@ def select_pops(available_pops: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             exit(0)
 
 
-def configure_pop(pop: Dict[str, Any], config: Dict[str, Any], logger: logging.Logger) -> Dict[str, Any]:
+def configure_pop(pop: Dict[str, Any], logger: logging.Logger) -> Dict[str, Any]:
     """
     配置单个POP
 
     Args:
         pop: POP配置信息
-        config: 全局配置
         logger: 日志记录器
 
     Returns:
@@ -140,14 +139,11 @@ def configure_pop(pop: Dict[str, Any], config: Dict[str, Any], logger: logging.L
         )
 
         # 初始化VIP管理器
-        vip_manager = VIPManager(
-            tenant_prefix=config['tenant_prefix'],
-            extip=pop['extip'],
-            mappedip=pop['mappedip']
-        )
+        vip_manager = VIPManager(extip=pop['extip'])
+        vip_manager.load_from_csv("portmapping.csv", pop['name'])
 
         # 生成所有VIP配置
-        vip_configs = vip_manager.generate_all_vip_configs("portmapping.csv")
+        vip_configs = vip_manager.generate_all_vip_configs()
         logger.info(f"生成了 {len(vip_configs)} 个VIP配置")
 
         # 创建VIP
@@ -168,10 +164,10 @@ def configure_pop(pop: Dict[str, Any], config: Dict[str, Any], logger: logging.L
 
         # 创建VIP组
         if vip_names:
-            group_name = config['vip_group_name']
+            group_name = vip_manager.vip_group_name
             logger.info(f"\n正在创建 VIP Group: {group_name}")
 
-            vipgrp_config = vip_manager.create_vip_group_config(vip_names, group_name)
+            vipgrp_config = vip_manager.create_vip_group_config(vip_names)
             response = api.create_vip_group(vipgrp_config)
 
             if response['success']:
@@ -286,7 +282,7 @@ def main():
         # 批量配置
         results = []
         for pop in selected_pops:
-            result = configure_pop(pop, config, logger)
+            result = configure_pop(pop, logger)
             results.append(result)
 
         # 打印汇总

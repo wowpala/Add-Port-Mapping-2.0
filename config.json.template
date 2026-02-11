@@ -3,7 +3,6 @@
     {
       "name": "Beijing",
       "extip": "x.x.x.x",
-      "mappedip": "10.0.x.x",
       "admin_url": "https://y.y.y.y:10443/",
       "api_key": "your-api-key-here",
       "vdom": "root",
@@ -12,7 +11,6 @@
     {
       "name": "Shanghai",
       "extip": "x.x.x.x",
-      "mappedip": "10.0.x.x",
       "admin_url": "https://y.y.y.y:10443/",
       "api_key": "your-api-key-here",
       "vdom": "root",
@@ -21,13 +19,10 @@
     {
       "name": "Guangzhou",
       "extip": "x.x.x.x",
-      "mappedip": "10.0.x.x",
       "admin_url": "https://y.y.y.y:10443/",
       "api_key": "your-api-key-here",
       "vdom": "root",
       "firewall_policy_id": "3"
     }
-  ],
-  "vip_group_name": "T1-SASE-services",
-  "tenant_prefix": "T1"
+  ]
 }

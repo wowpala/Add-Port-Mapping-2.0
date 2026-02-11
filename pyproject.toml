@@ -1,0 +1,10 @@
+[project]
+name = "add-port-mapping"
+version = "0.1.0"
+description = "FortiGate VIP自动化配置工具"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "requests>=2.31.0",
+    "urllib3>=2.0.0",
+]
