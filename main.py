@@ -90,13 +90,7 @@ def select_pops(available_pops: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             selected_pops = [available_pops[idx - 1] for idx in selected_indices]
             pop_names = ", ".join([pop['name'] for pop in selected_pops])
             print(f"\n✅ 已选择: {pop_names}")
-
-            # 确认
-            confirm = input("\n确认配置以上POP? (y/n): ").strip().lower()
-            if confirm == 'y':
-                return selected_pops
-            else:
-                print("\n重新选择...")
+            return selected_pops
 
         except ValueError:
             print("❌ 输入格式错误,请输入数字,多个用逗号分隔")
@@ -125,7 +119,6 @@ def configure_pop(pop: Dict[str, Any], logger: logging.Logger) -> Dict[str, Any]
         'pop': pop_name,
         'vips_created': 0,
         'vips_failed': 0,
-        'vipgrp_created': False,
         'policy_updated': False,
         'errors': []
     }
@@ -162,42 +155,71 @@ def configure_pop(pop: Dict[str, Any], logger: logging.Logger) -> Dict[str, Any]
                 result['vips_failed'] += 1
                 result['errors'].append(f"VIP {vip_name}: {response.get('error', 'Unknown error')}")
 
-        # 创建VIP组
+        # 创建直接容纳这些 VIP 的防火墙策略
         if vip_names:
-            group_name = vip_manager.vip_group_name
-            logger.info(f"\n正在创建 VIP Group: {group_name}")
+            logger.info(f"\n配置防火墙策略...")
+            tenant_prefix = vip_manager.tenant_prefix
 
-            vipgrp_config = vip_manager.create_vip_group_config(vip_names)
-            response = api.create_vip_group(vipgrp_config)
-
-            if response['success']:
-                logger.info(f"✅ VIP Group创建成功: {group_name}")
-                result['vipgrp_created'] = True
-
-                # 将VIP Group添加到防火墙策略
-                if 'firewall_policy_id' in pop:
-                    policy_id = pop['firewall_policy_id']
-                    logger.info(f"\n正在将VIP Group添加到防火墙策略: {policy_id}")
-
-                    policy_response = api.add_vipgrp_to_policy(policy_id, group_name)
-
-                    if policy_response['success']:
-                        if policy_response.get('already_exists'):
-                            logger.info(f"ℹ️  VIP Group已存在于策略{policy_id}中")
-                            result['policy_updated'] = 'already_exists'
-                        else:
-                            logger.info(f"✅ 防火墙策略{policy_id}更新成功")
-                            result['policy_updated'] = True
-                    else:
-                        logger.error(f"❌ 防火墙策略{policy_id}更新失败: {policy_response.get('error', 'Unknown error')}")
-                        result['policy_updated'] = False
-                        result['errors'].append(f"Policy {policy_id}: {policy_response.get('error', 'Unknown error')}")
+            # 动态生成 policyid
+            # 假设前缀为 T001，则生成 1001；T002 -> 1002
+            try:
+                # 提取前缀中的数字部分
+                num_part = ''.join(filter(str.isdigit, tenant_prefix))
+                if not num_part:
+                    policy_id = 1000  # 提供一个默认的回退值
                 else:
-                    logger.warning("⚠️  未配置firewall_policy_id,跳过防火墙策略更新")
-                    result['policy_updated'] = 'skipped'
+                    policy_id = 1000 + int(num_part)
+            except Exception as e:
+                logger.warning(f"无法从前缀 {tenant_prefix} 解析数字，使用备用策略ID 9999: {e}")
+                policy_id = 9999
+
+            policy_name = f"{tenant_prefix}-Ingress"
+            logger.info(f"正在创建/更新防火墙策略 ID: {policy_id}, 名称: {policy_name}")
+
+            # 构造目标地址列表
+            dstaddr = [{"name": name} for name in vip_names if name]
+
+            policy_config = {
+                "policyid": policy_id,
+                "name": policy_name,
+                "status": "enable",
+                "srcintf": [{"name": "Underlay"}],  # 修正了拼写 Underly -> Underlay
+                "dstintf": [{"name": "Ingress"}],
+                "action": "accept",
+                "srcaddr": [{"name": "all"}],
+                "dstaddr": dstaddr,
+                "schedule": "always",
+                "service": [{"name": "ALL"}],
+                "logtraffic": "all",
+                "nat": "disable",
+            }
+
+            # 检查策略是否存在，如果存在则更新，不存在则创建
+            check_response = api.get_firewall_policy(str(policy_id))
+            if check_response['success'] and check_response['data'].get('results'):
+                # 策略已存在，执行更新
+                logger.info(f"策略 {policy_id} 已存在，正在更新...")
+                policy_response = api.update_firewall_policy(str(policy_id), policy_config)
             else:
-                logger.error(f"❌ VIP Group创建失败: {group_name} - {response.get('error', 'Unknown error')}")
-                result['errors'].append(f"VIP Group {group_name}: {response.get('error', 'Unknown error')}")
+                # 策略不存在，执行创建
+                logger.info(f"策略 {policy_id} 不存在，正在创建...")
+                policy_response = api.create_firewall_policy(policy_config)
+
+            if policy_response['success']:
+                logger.info(f"✅ 防火墙策略 {policy_id} 配置成功")
+                result['policy_updated'] = True
+
+                # 将策略移动到 policy 6 之前
+                logger.info(f"正在将策略 {policy_id} 移动到策略 6 之前...")
+                move_response = api.move_firewall_policy(str(policy_id), "6", "before")
+                if move_response['success']:
+                    logger.info(f"✅ 策略 {policy_id} 已移动到策略 6 之前")
+                else:
+                    logger.warning(f"⚠️  策略 {policy_id} 移动失败: {move_response.get('error', 'Unknown error')}")
+            else:
+                logger.error(f"❌ 防火墙策略 {policy_id} 配置失败: {policy_response.get('error', 'Unknown error')}")
+                result['policy_updated'] = False
+                result['errors'].append(f"Policy {policy_id}: {policy_response.get('error', 'Unknown error')}")
 
     except Exception as e:
         logger.error(f"❌ 配置 {pop_name} 时发生异常: {str(e)}")
@@ -220,24 +242,19 @@ def print_summary(results: List[Dict[str, Any]], logger: logging.Logger):
 
     total_vips = 0
     total_failed = 0
-    total_groups = 0
+    total_policies = 0
 
     for result in results:
         logger.info(f"POP: {result['pop']}")
         logger.info(f"  - VIP创建成功: {result['vips_created']}")
         logger.info(f"  - VIP创建失败: {result['vips_failed']}")
-        logger.info(f"  - VIP Group创建: {'✅ 成功' if result['vipgrp_created'] else '❌ 失败'}")
 
         # 防火墙策略更新状态
         policy_status = result.get('policy_updated', False)
         if policy_status == True:
-            logger.info(f"  - 防火墙策略更新: ✅ 成功")
-        elif policy_status == 'already_exists':
-            logger.info(f"  - 防火墙策略更新: ℹ️  已存在")
-        elif policy_status == 'skipped':
-            logger.info(f"  - 防火墙策略更新: ⚠️  跳过")
+            logger.info(f"  - 防火墙策略: ✅ 成功")
         elif policy_status == False:
-            logger.info(f"  - 防火墙策略更新: ❌ 失败")
+            logger.info(f"  - 防火墙策略: ❌ 失败")
 
         if result['errors']:
             logger.info(f"  - 错误信息:")
@@ -248,11 +265,11 @@ def print_summary(results: List[Dict[str, Any]], logger: logging.Logger):
 
         total_vips += result['vips_created']
         total_failed += result['vips_failed']
-        if result['vipgrp_created']:
-            total_groups += 1
+        if result.get('policy_updated') == True:
+            total_policies += 1
 
     logger.info(f"{'=' * 60}")
-    logger.info(f"总计: VIP成功 {total_vips}, VIP失败 {total_failed}, VIP Group成功 {total_groups}/{len(results)}")
+    logger.info(f"总计: VIP成功 {total_vips}, VIP失败 {total_failed}, 策略成功 {total_policies}/{len(results)}")
     logger.info(f"{'=' * 60}\n")
 
 
@@ -274,10 +291,8 @@ def main():
 
         # 确认开始配置
         print(f"\n📋 即将配置 {len(selected_pops)} 个POP节点")
-        print(f"📋 每个POP将创建 6 个VIP和 1 个VIP Group")
+        print(f"📋 每个POP将创建 VIP 和对应的防火墙策略")
         print(f"📋 日志文件保存在 logs/ 目录\n")
-
-        input("按Enter键开始配置...")
 
         # 批量配置
         results = []

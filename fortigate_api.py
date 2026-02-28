@@ -63,36 +63,6 @@ class FortiGateAPI:
                 'status_code': getattr(e.response, 'status_code', None) if hasattr(e, 'response') else None
             }
 
-    def create_vip_group(self, vipgrp_data: Dict[str, Any]) -> Dict[str, Any]:
-        """
-        创建VIP组配置
-
-        Args:
-            vipgrp_data: VIP组配置数据
-
-        Returns:
-            API响应结果
-        """
-        url = f"{self.admin_url}/api/v2/cmdb/firewall/vipgrp"
-        params = {
-            "datasource": 1,
-            "vdom": self.vdom
-        }
-
-        try:
-            response = self.session.post(url, json=vipgrp_data, params=params, timeout=30)
-            response.raise_for_status()
-            return {
-                'success': True,
-                'status_code': response.status_code,
-                'data': response.json()
-            }
-        except requests.exceptions.RequestException as e:
-            return {
-                'success': False,
-                'error': str(e),
-                'status_code': getattr(e.response, 'status_code', None) if hasattr(e, 'response') else None
-            }
 
     def get_vip(self, vip_name: str) -> Dict[str, Any]:
         """
@@ -150,6 +120,90 @@ class FortiGateAPI:
                 'status_code': getattr(e.response, 'status_code', None) if hasattr(e, 'response') else None
             }
 
+    def create_firewall_policy(self, policy_data: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        创建新的防火墙策略
+
+        Args:
+            policy_data: 要创建的策略数据，必须包含 policyid
+
+        Returns:
+            API响应结果
+        """
+        url = f"{self.admin_url}/api/v2/cmdb/firewall/policy"
+        params = {
+            "datasource": 1,
+            "vdom": self.vdom
+        }
+
+        try:
+            response = self.session.post(url, json=policy_data, params=params, timeout=30)
+            response.raise_for_status()
+            return {
+                'success': True,
+                'status_code': response.status_code,
+                'data': response.json()
+            }
+        except requests.exceptions.RequestException as e:
+            # 尝试从响应体中提取详细错误信息
+            error_detail = str(e)
+            try:
+                if hasattr(e, 'response') and e.response is not None:
+                    body = e.response.json()
+                    cli_errors = body.get('cli_error', [])
+                    if cli_errors:
+                        error_detail = f"{str(e)} | cli_error: {cli_errors}"
+            except Exception:
+                pass
+            return {
+                'success': False,
+                'error': error_detail,
+                'status_code': getattr(e.response, 'status_code', None) if hasattr(e, 'response') else None
+            }
+
+    def move_firewall_policy(self, policy_id: str, target_id: str, position: str = "before") -> Dict[str, Any]:
+        """
+        移动防火墙策略到指定位置
+
+        Args:
+            policy_id: 要移动的策略ID
+            target_id: 目标策略ID
+            position: 移动位置，"before" 或 "after"
+
+        Returns:
+            API响应结果
+        """
+        url = f"{self.admin_url}/api/v2/cmdb/firewall/policy/{policy_id}"
+        params = {
+            "vdom": self.vdom,
+            "action": "move",
+            position: target_id
+        }
+
+        try:
+            response = self.session.put(url, params=params, timeout=30)
+            response.raise_for_status()
+            return {
+                'success': True,
+                'status_code': response.status_code,
+                'data': response.json()
+            }
+        except requests.exceptions.RequestException as e:
+            error_detail = str(e)
+            try:
+                if hasattr(e, 'response') and e.response is not None:
+                    body = e.response.json()
+                    cli_errors = body.get('cli_error', [])
+                    if cli_errors:
+                        error_detail = f"{str(e)} | cli_error: {cli_errors}"
+            except Exception:
+                pass
+            return {
+                'success': False,
+                'error': error_detail,
+                'status_code': getattr(e.response, 'status_code', None) if hasattr(e, 'response') else None
+            }
+
     def update_firewall_policy(self, policy_id: str, policy_data: Dict[str, Any]) -> Dict[str, Any]:
         """
         更新防火墙策略
@@ -177,58 +231,18 @@ class FortiGateAPI:
                 'data': response.json()
             }
         except requests.exceptions.RequestException as e:
+            error_detail = str(e)
+            try:
+                if hasattr(e, 'response') and e.response is not None:
+                    body = e.response.json()
+                    cli_errors = body.get('cli_error', [])
+                    if cli_errors:
+                        error_detail = f"{str(e)} | cli_error: {cli_errors}"
+            except Exception:
+                pass
             return {
                 'success': False,
-                'error': str(e),
+                'error': error_detail,
                 'status_code': getattr(e.response, 'status_code', None) if hasattr(e, 'response') else None
             }
 
-    def add_vipgrp_to_policy(self, policy_id: str, vipgrp_name: str) -> Dict[str, Any]:
-        """
-        将VIP Group添加到防火墙策略的dstaddr中
-
-        Args:
-            policy_id: 防火墙策略ID
-            vipgrp_name: VIP Group名称
-
-        Returns:
-            API响应结果
-        """
-        # 先获取当前策略
-        current_policy = self.get_firewall_policy(policy_id)
-
-        if not current_policy['success']:
-            return current_policy
-
-        # 提取策略数据
-        policy_results = current_policy['data'].get('results', [])
-        if not policy_results:
-            return {
-                'success': False,
-                'error': f'Policy {policy_id} not found'
-            }
-
-        policy = policy_results[0]
-
-        # 获取当前的dstaddr列表
-        dstaddr = policy.get('dstaddr', [])
-
-        # 检查VIP Group是否已存在
-        for addr in dstaddr:
-            if addr.get('name') == vipgrp_name:
-                return {
-                    'success': True,
-                    'status_code': 200,
-                    'message': f'VIP Group {vipgrp_name} already exists in policy {policy_id}',
-                    'already_exists': True
-                }
-
-        # 添加新的VIP Group
-        dstaddr.append({"name": vipgrp_name})
-
-        # 更新策略
-        update_data = {
-            "dstaddr": dstaddr
-        }
-
-        return self.update_firewall_policy(policy_id, update_data)

@@ -17,8 +17,7 @@ class VIPManager:
         """
         self.extip = extip
         self.tenant_prefix = None
-        self.mappedip = None
-        self.vip_group_name = None
+        self.mapped_ips = []
         self.port_mappings = []
 
     def load_from_csv(self, csv_file: str, pop_name: str):
@@ -37,8 +36,9 @@ class VIPManager:
                 if row.get('Service Port'):
                     if self.tenant_prefix is None:
                         self.tenant_prefix = row['Tenant Prefix']
-                        self.mappedip = row[mapped_ip_col]
-                        self.vip_group_name = f"{self.tenant_prefix}-SASE-services"
+                        ip_str = row[mapped_ip_col]
+                        self.mapped_ips = [ip.strip() for ip in ip_str.split(',') if ip.strip()]
+
 
                     self.port_mappings.append({
                         'service': row['Service Port'],
@@ -81,22 +81,25 @@ class VIPManager:
         """
         vip_name = self.generate_vip_name(mapping['service'])
 
+        real_servers = []
+        for idx, ip in enumerate(self.mapped_ips, start=1):
+            real_servers.append({
+                "id": idx,
+                "ip": ip,
+                "port": mapping['mapped_port']
+            })
+
         return {
             "name": vip_name,
             "extip": self.extip,
-            "mappedip": [
-                {
-                    "range": self.mappedip
-                }
-            ],
             "extintf": {
                 "q_origin_key": "any"
             },
-            "portforward": "enable",
-            "protocol": mapping['protocol'],
+            "type": "server-load-balance",
+            "server-type": mapping['protocol'].lower(),
+            "monitor": [{"name": "ping"}],
             "extport": mapping['external_port'],
-            "mappedport": mapping['mapped_port'],
-            "ipv6-mappedport": ""
+            "realservers": real_servers
         }
 
     def generate_all_vip_configs(self) -> List[Dict[str, Any]]:
@@ -108,24 +111,3 @@ class VIPManager:
         """
         return [self.create_vip_config(m) for m in self.port_mappings]
 
-    def create_vip_group_config(self, vip_names: List[str]) -> Dict[str, Any]:
-        """
-        创建VIP组配置
-
-        Args:
-            vip_names: VIP名称列表
-
-        Returns:
-            VIP组配置字典
-        """
-        import uuid
-
-        return {
-            "name": self.vip_group_name,
-            "uuid": str(uuid.uuid4()),
-            "interface": {
-                "q_origin_key": "any"
-            },
-            "color": "0",
-            "member": [{"name": name} for name in vip_names]
-        }
