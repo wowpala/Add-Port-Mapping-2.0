@@ -1,5 +1,5 @@
 Service Port,Protocol,External Port,Mapped Port,Tenant Prefix,Beijing Mapped IP,Shanghai Mapped IP,Guangzhou Mapped IP
-IPsec VPN user IKE SAML authentication port,TCP,1056,1001,T1,10.0.x.x,10.0.x.x,10.0.x.x
+IPsec VPN user IKE SAML authentication port,TCP,1056,1001,T001,"10.0.1.1, 10.0.1.2","10.0.2.1, 10.0.2.2","10.0.3.1, 10.0.3.2"
 Wireless controller control channel port,UDP,1071,5246,,,,
 Wireless controller data channel port,UDP,1072,5247,,,,
 IKE/IPsec traffic UDP port,UDP,1057,4500,,,,

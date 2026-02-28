@@ -24,8 +24,7 @@ uv sync
       "extip": "外部IP",
       "admin_url": "https://管理IP:端口/",
       "api_key": "API密钥",
-      "vdom": "root",
-      "firewall_policy_id": "策略ID"
+      "vdom": "root"
     }
   ]
 }
@@ -40,12 +39,13 @@ uv sync
 
 ```csv
 Service Port,Protocol,External Port,Mapped Port,Tenant Prefix,Beijing Mapped IP,Shanghai Mapped IP,Guangzhou Mapped IP
-IPsec VPN user IKE SAML authentication port,TCP,1056,1001,T1,10.0.x.x,10.0.x.x,10.0.x.x
+IPsec VPN user IKE SAML authentication port,TCP,1056,1001,T001,"10.0.1.1, 10.0.1.2","10.0.2.1, 10.0.2.2","10.0.3.1, 10.0.3.2"
 Wireless controller control channel port,UDP,1071,5246,,,,
 ...
 ```
 
-VIP Group 名称由 `{Tenant Prefix}-SASE-services` 自动生成。
+
+防火墙策略名称由 `{Tenant Prefix}-Ingress` 自动生成，策略ID由 `1000 + 提取的数字` 自动计算（如 T001 对应 1001）。
 
 ### 4. 运行程序
 
@@ -73,17 +73,15 @@ uv run python main.py
 ```
 POP: Beijing
   - VIP创建成功: 6
-  - VIP Group创建: ✅ 成功
-  - 防火墙策略更新: ✅ 成功
+  - 防火墙策略: ✅ 成功
 ```
 
 ## 配置内容
 
 每个POP将配置:
 
-- **6个VIP**: 根据 `portmapping.csv` 生成
-- **1个VIP Group**: 包含所有VIP
-- **防火墙策略**: 将VIP Group添加到指定策略
+- **VIP**: 根据 `portmapping.csv` 自动生成Server Load Balance类型的VIP
+- **防火墙策略**: 自动创建或更新一条允许从Underlay到Ingress的策略，目标地址包含上述所有生成的VIP
 
 ## 日志
 
