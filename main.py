@@ -145,6 +145,16 @@ def configure_pop(pop: Dict[str, Any], logger: logging.Logger) -> Dict[str, Any]
             vip_name = vip_config['name']
             logger.info(f"正在创建 VIP: {vip_name}")
 
+            # 检查VIP是否已存在
+            check_vip = api.get_vip(vip_name)
+            if check_vip['success'] and check_vip['data'].get('results'):
+                error_msg = f"VIP [{vip_name}] 已存在于FortiGate，请先在Web UI中删除后再运行"
+                logger.error(f"❌ {error_msg}")
+                result['errors'].append(error_msg)
+                result['vips_failed'] += 1
+                logger.error("⚠️  终止执行 due to existing VIP")
+                return result  # 终止执行
+
             response = api.create_vip(vip_config)
             if response['success']:
                 logger.info(f"✅ VIP创建成功: {vip_name}")
@@ -154,7 +164,8 @@ def configure_pop(pop: Dict[str, Any], logger: logging.Logger) -> Dict[str, Any]
                 logger.error(f"❌ VIP创建失败: {vip_name} - {response.get('error', 'Unknown error')}")
                 result['vips_failed'] += 1
                 result['errors'].append(f"VIP {vip_name}: {response.get('error', 'Unknown error')}")
-
+                logger.error("⚠️  终止执行 due to VIP creation failure")
+                return result  # 终止执行
         # 创建直接容纳这些 VIP 的防火墙策略
         if vip_names:
             logger.info(f"\n配置防火墙策略...")
@@ -174,7 +185,7 @@ def configure_pop(pop: Dict[str, Any], logger: logging.Logger) -> Dict[str, Any]
                 policy_id = 9999
 
             policy_name = f"{tenant_prefix}-Ingress"
-            logger.info(f"正在创建/更新防火墙策略 ID: {policy_id}, 名称: {policy_name}")
+            logger.info(f"正在创建防火墙策略 ID: {policy_id}, 名称: {policy_name}")
 
             # 构造目标地址列表
             dstaddr = [{"name": name} for name in vip_names if name]
@@ -194,16 +205,19 @@ def configure_pop(pop: Dict[str, Any], logger: logging.Logger) -> Dict[str, Any]
                 "nat": "disable",
             }
 
-            # 检查策略是否存在，如果存在则更新，不存在则创建
+            # 检查策略是否存在，如果存在则报错
             check_response = api.get_firewall_policy(str(policy_id))
             if check_response['success'] and check_response['data'].get('results'):
-                # 策略已存在，执行更新
-                logger.info(f"策略 {policy_id} 已存在，正在更新...")
-                policy_response = api.update_firewall_policy(str(policy_id), policy_config)
-            else:
-                # 策略不存在，执行创建
-                logger.info(f"策略 {policy_id} 不存在，正在创建...")
-                policy_response = api.create_firewall_policy(policy_config)
+                error_msg = f"防火墙策略 [{policy_name}, ID: {policy_id}] 已存在于FortiGate，请先在Web UI中删除后再运行"
+                logger.error(f"❌ {error_msg}")
+                result['errors'].append(error_msg)
+                result['policy_updated'] = False
+                logger.error("⚠️  终止执行 due to existing policy")
+                return result  # 终止执行
+
+            # 策略不存在，执行创建
+            logger.info(f"策略 {policy_id} 不存在，正在创建...")
+            policy_response = api.create_firewall_policy(policy_config)
 
             if policy_response['success']:
                 logger.info(f"✅ 防火墙策略 {policy_id} 配置成功")
